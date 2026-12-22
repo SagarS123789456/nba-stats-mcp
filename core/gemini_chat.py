@@ -52,12 +52,15 @@ class GeminiChat:
                     if result is None:
                         raise RuntimeError("MCP returned no tool result.")
                     result_text = result.model_dump_json(exclude_none=True)
+                    success = not result.isError
                 except Exception as exc:
+                    success = False
                     result_text = json.dumps({
                         "isError": True,
                         "message": f"The MCP tool could not complete ({type(exc).__name__}).",
                     })
 
+                print(f"[MCP] {step.name} | Arguments: {step.arguments} | Success: {success}", flush=True)
                 tool_results.append({
                     "type": "function_result",
                     "name": step.name,

@@ -5,6 +5,10 @@ from nba_api.stats.endpoints import LeagueDashPlayerStats
 from nba_api.stats.static import teams
 from nba_api.stats.endpoints import LeagueGameFinder
 from nba_api.stats.endpoints import BoxScoreTraditionalV3
+from nba_api.stats.endpoints import PlayerGameLog
+from nba_api.stats.static import players
+import pandas as pd
+from nba_api.stats.static import players
 import asyncio
 
 mcp = FastMCP("NBAStats", log_level="ERROR")
@@ -133,8 +137,123 @@ async def get_game_leaders_mcp(
         get_game_leaders, team, game_date, stat, limit
     )
     
-    
-# TODO: Write a resource to return all doc id's
+        
+# TODO: Write a tool to get a player's trend analysis
+
+
+def get_player_trend_analysis(
+    player_name: str,
+    season: str,
+    stat: str,
+    limit: int,
+    season_type: str
+):
+    """
+    Analyze a player's recent statistical performance
+    and compare it with their previous games.
+
+    player_name: Full NBA player name.
+    season: NBA season formatted as YYYY-YY.
+    stat: PTS, REB, AST, BLK, STL, or TOV.
+    limit: Number of recent games to analyze.
+    season_type: Regular Season or Playoffs.
+    """
+
+    stat = stat.strip().upper()
+
+    if stat not in ["PTS", "REB", "AST", "BLK", "STL", "TOV"]:
+        raise ValueError(f"Unknown statistic: {stat}")
+
+    if not 1 <= limit <= 100:
+        raise ValueError("Limit must be between 1 and 100.")
+
+    player_info = players.find_players_by_full_name(player_name)
+
+    if not player_info:
+        raise ValueError(f"No player found for {player_name}")
+
+    if len(player_info) > 1:
+        raise ValueError(f"Multiple players found for {player_name}")
+
+    player_id = player_info[0]["id"]
+
+    game_log = PlayerGameLog(
+        player_id=player_id,
+        season=season,
+        season_type_all_star=season_type,
+        timeout=15
+    )
+
+    df = game_log.get_data_frames()[0]
+
+    if df.empty:
+        raise ValueError("No games found for this player.")
+
+    df["GAME_DATE"] = pd.to_datetime(
+        df["GAME_DATE"]
+    )
+
+    df[stat] = pd.to_numeric(df[stat])
+    df = df.dropna(subset=[stat])
+
+    if df.empty:
+        raise ValueError("No games with the requested statistic.")
+
+    df = df.sort_values(by="GAME_DATE", ascending=False)
+
+    recent_games = df.head(limit).copy()
+    previous_games = df.iloc[limit:limit * 2]
+
+    recent_average = float(recent_games[stat].mean())
+
+    previous_average = None
+    average_change = None
+
+    if len(previous_games) == limit:
+        previous_average = float(previous_games[stat].mean())
+        average_change = recent_average - previous_average
+
+    recent_games["GAME_DATE"] = (
+        recent_games["GAME_DATE"].dt.strftime("%Y-%m-%d")
+    )
+
+    return {
+        "player": player_info[0]["full_name"],
+        "stat": stat,
+        "requested_games": limit,
+        "games_analyzed": len(recent_games),
+        "average": round(recent_average, 2),
+        "maximum": float(recent_games[stat].max()),
+        "minimum": float(recent_games[stat].min()),
+        "standard_deviation": round(
+            float(recent_games[stat].std(ddof=0)), 2
+        ),
+        "previous_average": previous_average,
+        "average_change": average_change,
+        "game_log": recent_games[
+            ["GAME_DATE", "MATCHUP", stat]
+        ].to_dict(orient="records")
+    }
+@mcp.tool(
+    name="get_player_trend_analysis",
+    description=get_player_trend_analysis.__doc__
+)
+async def get_player_trend_analysis_mcp(
+    player_name: str,
+    season: str,
+    stat: str,
+    limit: int,
+    season_type: str
+):
+    return await asyncio.to_thread(
+        get_player_trend_analysis,
+        player_name,
+        season,
+        stat,
+        limit,
+        season_type
+    )
+
 # TODO: Write a resource to return the contents of a particular doc
 # TODO: Write a prompt to rewrite a doc in markdown format
 # TODO: Write a prompt to summarize a doc
