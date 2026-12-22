@@ -1,5 +1,10 @@
+from os import stat
+
 from mcp.server.fastmcp import FastMCP
 from nba_api.stats.endpoints import LeagueDashPlayerStats
+from nba_api.stats.static import teams
+from nba_api.stats.endpoints import LeagueGameFinder
+from nba_api.stats.endpoints import BoxScoreTraditionalV3
 import asyncio
 
 mcp = FastMCP("NBAStats", log_level="ERROR")
@@ -67,8 +72,68 @@ async def get_league_leaders_mcp(
     return await asyncio.to_thread(
         get_league_leaders, stat, season, limit, per_mode, season_type
     )
+    
 
-# TODO: Write a tool to edit a doc
+
+# TODO: Write a tool to get game leaders
+
+def get_game_leaders(
+    team: str,
+    game_date: str,
+    stat: str,
+    limit: int
+):
+    """
+    Retrieve statistical leaders from a specific NBA game.
+    team: NBA team abbreviation, e.g. BOS or LAL.
+    game_date: Date in YYYY-MM-DD format.
+    stat: PTS, REB, AST, BLK, STL, or TOV.
+    limit: Number of players to return.
+    """
+    team_info = teams.find_team_by_abbreviation(team)
+    if not team_info:
+        raise ValueError(f"Unknown NBA team abbreviation: {team}")
+    team_id = team_info["id"]
+    games = LeagueGameFinder(
+        team_id_nullable=team_id,
+        date_from_nullable=game_date,
+        date_to_nullable=game_date,
+        timeout=15
+    )
+    df = games.get_data_frames()[0]
+    if df.empty:
+        raise ValueError(f"No games found for {team} on {game_date}.")
+    game_id = df.iloc[0]["GAME_ID"]
+    box_score = BoxScoreTraditionalV3(game_id=game_id, timeout=15)
+    players_df = box_score.player_stats.get_data_frame()
+    stat_mapping = {
+    "PTS": "points",
+    "REB": "reboundsTotal",
+    "AST": "assists",
+    "BLK": "blocks",
+    "STL": "steals",
+    "TOV": "turnovers"
+    }
+    stat = stat.strip().upper()
+    if stat not in stat_mapping:
+        raise ValueError(f"Unknown statistical abbreviation: {stat}")
+    stat_column = stat_mapping[stat]
+    players_df = players_df.sort_values(by = stat_column, ascending = False)
+    leaders = players_df.head(limit)
+    return leaders.to_dict(orient="records")
+
+@mcp.tool(name="get_game_leaders", description=get_game_leaders.__doc__)
+async def get_game_leaders_mcp(
+    team: str,
+    game_date: str,
+    stat: str,
+    limit: int
+):
+    return await asyncio.to_thread(
+        get_game_leaders, team, game_date, stat, limit
+    )
+    
+    
 # TODO: Write a resource to return all doc id's
 # TODO: Write a resource to return the contents of a particular doc
 # TODO: Write a prompt to rewrite a doc in markdown format
