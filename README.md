@@ -1,61 +1,106 @@
 # NBA Stats MCP Assistant
 
-A Python command-line NBA analytics assistant that uses Google Gemini and the Model Context Protocol (MCP) to answer basketball statistics questions using data from `nba_api`.
+A Python command-line NBA analytics assistant that gives Google Gemini access to NBA statistics through the Model Context Protocol (MCP). Ask basketball questions in natural language, retrieve real game data, and generate statistical analysis rather than relying on the model's knowledge alone.
 
 ## Features
 
-- Ask natural-language questions about NBA league leaders.
-- Rank players by points, rebounds, assists, blocks, steals, and other available statistics.
-- Select a season, regular season or playoffs, per-game averages or totals, and a result limit.
-- Discover and call MCP tools automatically when a question requires statistics.
-- Answer general basketball questions without calling a stats tool.
+- **League leaders:** Rank players by a selected statistic for a season, including per-game averages or totals.
+- **Game leaders:** Look up a specific NBA game by team and date and rank players on both teams.
+- **Player trend analysis:** Analyze recent game logs, calculate averages, maximums, minimums, population standard deviation, and compare equally sized game windows when enough data is available.
+- **MCP resources:** Attach an NBA team directory or statistics glossary to a question.
+- **MCP prompts:** Generate a reusable scouting report that instructs Gemini to use the player trend analysis tool for scoring, rebounding, and assists.
+- **Execution tracing:** See which MCP tool, resource, or prompt was used in the terminal.
 
 ## Architecture
 
 ```text
-User -> Gemini chat -> MCP client -> MCP server -> NBA API
-          ^                 |           |
-          +----- tool results ----------+
+                        Google Gemini API
+                        (interprets and answers)
+                               ^
+                               |
+User <----------------> Gemini chat application
+                               |
+                          MCP client
+                               |
+                          MCP server
+                     /         |          \
+                   Tools    Resources    Prompts
+                     |         |          |
+                  nba_api   Reference   Scouting
+                  + pandas     data      template
 ```
 
-The server exposes `get_league_leaders`. Gemini chooses the tool and its arguments, the MCP client sends the request, and the server fetches and ranks player data. Gemini then uses the returned data to formulate its answer. The default transport uses a local in-memory MCP session; a separate stdio server is also available.
+Gemini selects tools and supplies their arguments; the MCP client executes the calls, and the server retrieves and processes NBA data. Results are returned to Gemini for its final response. Resources and prompts are explicitly requested by the application and supplied as model context. Synchronous NBA API operations run on worker threads to avoid blocking the asynchronous MCP event loop.
+
+The default transport uses a local in-memory MCP session. An optional stdio subprocess mode is also available.
 
 ## Getting started
 
-Requirements: Python 3.10–3.13, [uv](https://docs.astral.sh/uv/), and a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
+Requirements: Python 3.10-3.13, [uv](https://docs.astral.sh/uv/), and a Gemini API key from [Google AI Studio](https://aistudio.google.com/).
 
-1. Install dependencies with `uv sync`.
-2. Copy `.env.example` to `.env` and set your own Gemini API key and a model available to your account.
+1. Install dependencies:
+
+   ```sh
+   uv sync
+   ```
+
+2. Copy `.env.example` to `.env` and set your own Gemini API key and a model available to your account. Never commit your API key.
+
 3. Run the assistant:
 
-```sh
-uv run python gemini_main.py
-```
+   ```sh
+   uv run python gemini_main.py
+   ```
 
 Enter a question, or type `exit` to quit. To try the optional subprocess transport, run `uv run python gemini_main.py --stdio`.
 
 ## Examples
 
+### Natural-language tool calls
+
 ```text
 Who were the top five scorers by points per game in the 2025-26 regular season?
-Who led the league in total blocks during the 2024-25 playoffs?
-What is a triple-double?
+Who led the Celtics game on June 17, 2024 in points?
+Analyze Stephen Curry's scoring consistency over his last 10 games of the 2024-25 regular season.
 ```
 
-## Current MCP tool
+### Resource references
 
-`get_league_leaders(stat, season, limit, per_mode, season_type)`
+```text
+@nba://teams Which NBA teams are located in California?
+@nba://stats/glossary Explain the difference between STL and TOV.
+```
 
-| Parameter | Example |
+### Reusable scouting prompt
+
+```text
+/scout "Stephen Curry" 2024-25 5 "Regular Season"
+```
+
+## MCP capabilities
+
+| Tool | Parameters |
 | --- | --- |
-| `stat` | `PTS` |
-| `season` | `2025-26` |
-| `limit` | `5` |
-| `per_mode` | `PerGame` |
-| `season_type` | `Regular Season` |
+| `get_league_leaders` | stat, season, limit, per_mode, season_type |
+| `get_game_leaders` | team, game_date, stat, limit |
+| `get_player_trend_analysis` | player_name, season, stat, limit, season_type |
 
-## Project status
+The common statistical abbreviations are PTS, REB, AST, BLK, STL, and TOV. Seasons use YYYY-YY, game dates use YYYY-MM-DD, and team abbreviations use NBA tricodes such as BOS, LAL, or GSW.
 
-The league leaders tool is implemented. Game-level statistics and additional player and team analytics are planned. NBA data availability depends on the external stats service; API errors and timeouts are handled rather than inventing statistics.
+| Resource URI | Contents |
+| --- | --- |
+| `nba://teams` | Directory of 30 NBA teams, including abbreviations and IDs |
+| `nba://stats/glossary` | Definitions of supported statistics |
+
+| Prompt | Parameters |
+| --- | --- |
+| `player_scouting_report` | player_name, season, limit, season_type |
+
+## Limitations
+
+- NBA data availability depends on the external stats service.
+- Specify the season explicitly for time-sensitive questions.
+- Statistical trends are descriptive, not predictions, and comparisons require enough recorded games.
+- Gemini can make incorrect tool selections or interpretations; execution traces make its tool use visible.
 
 This project is adapted from a sample MCP chat environment. The original Anthropic client files are retained as reference; the NBA assistant uses `gemini_main.py`.

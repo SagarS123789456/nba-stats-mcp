@@ -4,6 +4,8 @@ import json
 from core.gemini import Gemini
 from core.tools import ToolManager
 from mcp_client import MCPClient
+import shlex
+from mcp import types
 
 class GeminiChat:
     def __init__(
@@ -16,16 +18,50 @@ class GeminiChat:
         self.previous_interaction_id: str | None = None
 
     async def run(self, query: str) -> str:
-        if query.startswith("@nba://teams "):
-            directory = await self.clients["nba"].read_resource("nba://teams")
-            print(f"[MCP Resource] nba://teams | Teams loaded: {len(directory)}")
-            question = query.removeprefix("@nba://teams ").strip()
+        if query.startswith("/scout "):
+            parts = shlex.split(query)
+            
+            if len(parts) != 5:
+                raise ValueError("Provide a player, season, game limit, and season type.")
+            _, player_name, season, limit, season_type = parts
+
+            messages = await self.clients["nba"].get_prompt(
+                "player_scouting_report",
+                {
+                    "player_name": player_name,
+                    "season": season,
+                    "limit": limit,
+                    "season_type": season_type
+                }
+            )
+
+            query = "\n".join(
+                message.content.text
+                for message in messages
+                if isinstance(message.content, types.TextContent)
+            )
+
+            print("[MCP Prompt] player_scouting_report | Loaded successfully")
+        
+        elif query.startswith("@nba://"):
+            parts = query.split(maxsplit=1)
+
+            if len(parts) != 2:
+                raise ValueError("Please provide a question after the resource.")
+
+            resource_uri = parts[0][1:]
+            question = parts[1]
+
+            resource_data = await self.clients["nba"].read_resource(resource_uri)
+
+            print(f"[MCP Resource] {resource_uri} | Loaded successfully")
 
             query = (
-                f"NBA teams reference data:\n"
-                f"{json.dumps(directory)}\n\n"
+                f"Reference data from {resource_uri}:\n"
+                f"{json.dumps(resource_data)}\n\n"
                 f"User question: {question}"
             )
+        
         tools = await ToolManager.get_gemini_tools(self.clients)
         
 

@@ -261,8 +261,46 @@ async def get_player_trend_analysis_mcp(
 @mcp.resource("nba://teams", mime_type="application/json")
 def get_nba_teams() -> str:
     return json.dumps(teams.get_teams())
-# TODO: Write a prompt to rewrite a doc in markdown format
-# TODO: Write a prompt to summarize a doc
+
+
+# TODO: Write a resource to describe what each statistic category means
+
+@mcp.resource("nba://stats/glossary", mime_type ="application/json")
+def get_stats_glossary() -> str:
+    glossary = {
+        "PTS": "Points scored by the player.",
+        "REB": "Total rebounds (offensive + defensive) by the player.",
+        "AST": "Assists made by the player.",
+        "BLK": "Blocks made by the player.",
+        "STL": "Steals made by the player.",
+        "TOV": "Turnovers committed by the player."
+    }
+    return json.dumps(glossary)
+# TODO: Write a prompt that gives a scouting report of a player 
+
+@mcp.prompt(name="player_scouting_report")
+def player_scouting_report(
+    player_name: str,
+    season: str,
+    limit: int,
+    season_type: str
+) -> str:
+    return f"""
+    Generate a scouting report for {player_name}
+    using their last {limit} games of the
+    {season} {season_type}.
+
+    Use the get_player_trend_analysis tool to analyze
+    points, rebounds, and assists.
+
+    Include:
+    1. Recent statistical averages.
+    2. Performance consistency.
+    3. Changes compared to previous games.
+    4. Statistically supported strengths and weaknesses.
+
+    Do not fabricate statistics.
+    """
 
 
 if __name__ == "__main__":
