@@ -16,7 +16,18 @@ class GeminiChat:
         self.previous_interaction_id: str | None = None
 
     async def run(self, query: str) -> str:
+        if query.startswith("@nba://teams "):
+            directory = await self.clients["nba"].read_resource("nba://teams")
+            print(f"[MCP Resource] nba://teams | Teams loaded: {len(directory)}")
+            question = query.removeprefix("@nba://teams ").strip()
+
+            query = (
+                f"NBA teams reference data:\n"
+                f"{json.dumps(directory)}\n\n"
+                f"User question: {question}"
+            )
         tools = await ToolManager.get_gemini_tools(self.clients)
+        
 
         # The Google SDK call is synchronous; keep the MCP event loop responsive
         # by running it in a worker thread while it waits for the model.

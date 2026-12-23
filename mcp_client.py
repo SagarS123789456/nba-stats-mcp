@@ -1,8 +1,11 @@
 import sys
+import json
+from pydantic import AnyUrl
 import asyncio
 from typing import Optional, Any
 from contextlib import AsyncExitStack
 from datetime import timedelta
+from urllib import response
 from mcp import ClientSession, StdioServerParameters, types
 from mcp.client.stdio import stdio_client
 from mcp.server.fastmcp import FastMCP
@@ -62,6 +65,10 @@ class MCPClient:
         # TODO: Return a list of tools defined by the MCP server
         response = await self.session().list_tools()
         return response.tools
+    
+    async def list_resources(self) -> list[types.Resource]:
+        response = await self.session().list_resources()
+        return response.resources
 
     async def call_tool(
         self, tool_name: str, tool_input: dict
@@ -80,8 +87,14 @@ class MCPClient:
         return []
 
     async def read_resource(self, uri: str) -> Any:
-        # TODO: Read a resource, parse the contents and return it
-        return []
+        response = await self.session().read_resource(AnyUrl(uri))
+        content = response.contents[0]
+
+        if isinstance(content, types.TextResourceContents):
+            if content.mimeType == "application/json":
+                return json.loads(content.text)
+            return content.text
+        raise ValueError("Unsupported resource content type.")
 
     async def cleanup(self):
         await self._exit_stack.aclose()

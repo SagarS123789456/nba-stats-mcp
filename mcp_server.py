@@ -9,6 +9,7 @@ from nba_api.stats.endpoints import PlayerGameLog
 from nba_api.stats.static import players
 import pandas as pd
 from nba_api.stats.static import players
+import json
 import asyncio
 
 mcp = FastMCP("NBAStats", log_level="ERROR")
@@ -253,8 +254,13 @@ async def get_player_trend_analysis_mcp(
         limit,
         season_type
     )
+    
 
-# TODO: Write a resource to return the contents of a particular doc
+# TODO: Write a resource for NBA Team Directory
+
+@mcp.resource("nba://teams", mime_type="application/json")
+def get_nba_teams() -> str:
+    return json.dumps(teams.get_teams())
 # TODO: Write a prompt to rewrite a doc in markdown format
 # TODO: Write a prompt to summarize a doc
 
